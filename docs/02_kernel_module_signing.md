@@ -37,9 +37,13 @@ All of this is controlled through kernel configuration options (`CONFIG_MODULE_S
 | `CONFIG_SYSTEM_TRUSTED_KEYS` | Additional trusted certificates to embed in the kernel beyond the primary signing key |
 | `CONFIG_SECONDARY_TRUSTED_KEYRING` | Enable a secondary keyring that can hold runtime-enrolled certificates (e.g., MOK keys) |
 
-The step-by-step sections below show how these options work together during the build and boot process. For a consolidated, copy-paste-ready configuration snippet, see [Kernel Configuration Reference](#kernel-configuration-reference). The full facility is documented in the [kernel documentation](https://docs.kernel.org/admin-guide/module-signing.html).
+> For a consolidated, copy-paste-ready configuration snippet, see [Kernel Configuration Reference](#kernel-configuration-reference).
+
+The step-by-step sections below show how these options work together during the build and boot process:
 
 <img src="../pics/sign-steps.png" alt="segment" width="850">
+
+> The full facility is documented in the [kernel documentation](https://docs.kernel.org/admin-guide/module-signing.html).
 
 ### Step 1: Generate Signing Key Pair
 
@@ -215,78 +219,6 @@ There are four independent ways to switch the kernel from permissive to restrict
 
 Because these mechanisms are independent, checking just one can be misleading. For example, `/sys/module/module/parameters/sig_enforce` might read `0`, yet the Lockdown LSM could still be rejecting unsigned modules because the system booted with Secure Boot active.
 
-## Kernel Configuration Reference
-
-The [overview table](#how-kernel-module-signing-works) earlier in this document lists the key configuration options and what each one does. The annotated snippet below presents the same options in a ready-to-use `.config` format with practical comments — suitable for pasting into a defconfig or reviewing alongside `make menuconfig`.
-
-> **Note:** The options below reflect recent upstream Linux kernels. Available algorithms and defaults may differ across kernel versions and distributions. ML-DSA support in particular is a recent addition that also requires OpenSSL 3.5 or newer.
-
-```
-# ──────────────────────────────────────────────
-# 1. Enable loadable module support
-# ──────────────────────────────────────────────
-# Without this, the kernel cannot load .ko files at all.
-CONFIG_MODULES=y
-
-# ──────────────────────────────────────────────
-# 2. Enable module signature verification
-# ──────────────────────────────────────────────
-# Turns on the signing/verification machinery.
-CONFIG_MODULE_SIG=y
-
-# Reject any module that is unsigned or fails verification (restrictive mode).
-# Without this, unsigned modules are still loaded but taint the kernel (permissive mode).
-CONFIG_MODULE_SIG_FORCE=y
-
-# Automatically sign every module during "make modules_install".
-# If disabled, you must sign modules manually with scripts/sign-file.
-CONFIG_MODULE_SIG_ALL=y
-
-# ──────────────────────────────────────────────
-# 3. Choose the signing key algorithm
-# ──────────────────────────────────────────────
-# RSA is the most widely used. Pick ONE of the following:
-CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
-# CONFIG_MODULE_SIG_KEY_TYPE_ECDSA    — NIST P-384 elliptic-curve (smaller, faster)
-# CONFIG_MODULE_SIG_KEY_TYPE_MLDSA_*  — ML-DSA 44/65/87 (post-quantum, experimental)
-
-# ──────────────────────────────────────────────
-# 4. Choose the hash algorithm used when signing
-# ──────────────────────────────────────────────
-# This only affects signing. The kernel can *verify* signatures made with
-# any supported hash, regardless of which one is selected here.
-# Pick ONE (upstream default is SHA-512):
-CONFIG_MODULE_SIG_SHA512=y
-# CONFIG_MODULE_SIG_SHA256 is not set
-# CONFIG_MODULE_SIG_SHA384 is not set
-# CONFIG_MODULE_SIG_SHA3_256 is not set
-# CONFIG_MODULE_SIG_SHA3_384 is not set
-# CONFIG_MODULE_SIG_SHA3_512 is not set
-
-# ──────────────────────────────────────────────
-# 5. Signing key location
-# ──────────────────────────────────────────────
-# Path to the PEM file containing the private key and certificate.
-# If this file does not exist, the build system auto-generates one (see Step 1).
-CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"
-# For HSM-backed signing, use a PKCS#11 URI instead of a file path:
-#   CONFIG_MODULE_SIG_KEY="pkcs11:token=MyHSM;object=kernel-modsign"
-
-# ──────────────────────────────────────────────
-# 6. Additional trusted certificates
-# ──────────────────────────────────────────────
-# Extra certificate files to embed in the kernel image.
-# Leave empty if only the auto-generated or primary key is used.
-CONFIG_SYSTEM_TRUSTED_KEYS=""
-
-# ──────────────────────────────────────────────
-# 7. Secondary trusted keyring
-# ──────────────────────────────────────────────
-# Creates the .secondary_trusted_keys keyring (see Trusted Keyrings above).
-# Most distributions enable this.
-CONFIG_SECONDARY_TRUSTED_KEYRING=y
-```
-
 ## Key Management Strategies
 
 The private signing key is the most security-sensitive part of the module signing system — anyone who possesses it can sign any module, and the kernel will accept that module as trusted. Protecting this key is therefore just as important as the signing mechanism itself.
@@ -393,6 +325,78 @@ Strict enforcement kicks in automatically when **Secure Boot is active**. Distri
 > **Note:** Actual behavior depends on the kernel version, distribution patches, shim validation state, and Lockdown LSM configuration. The table above reflects common defaults.
 
 **What about third-party modules?** Drivers like NVIDIA, VirtualBox, or anything built through DKMS are not signed by the distribution. To use them on a Secure Boot system, you need to sign them with your own key and enroll that key's certificate as a **Machine Owner Key (MOK)**. The kernel then trusts modules signed by your MOK just as it trusts modules signed by the distribution. See the [Trusted Keyrings](#trusted-keyrings) section above for how MOK certificates reach the kernel.
+
+## Kernel Configuration Reference
+
+The [overview table](#how-kernel-module-signing-works) earlier in this document lists the key configuration options and what each one does. The annotated snippet below presents the same options in a ready-to-use `.config` format with practical comments — suitable for pasting into a defconfig or reviewing alongside `make menuconfig`.
+
+> **Note:** The options below reflect recent upstream Linux kernels. Available algorithms and defaults may differ across kernel versions and distributions. ML-DSA support in particular is a recent addition that also requires OpenSSL 3.5 or newer.
+
+```
+# ──────────────────────────────────────────────
+# 1. Enable loadable module support
+# ──────────────────────────────────────────────
+# Without this, the kernel cannot load .ko files at all.
+CONFIG_MODULES=y
+
+# ──────────────────────────────────────────────
+# 2. Enable module signature verification
+# ──────────────────────────────────────────────
+# Turns on the signing/verification machinery.
+CONFIG_MODULE_SIG=y
+
+# Reject any module that is unsigned or fails verification (restrictive mode).
+# Without this, unsigned modules are still loaded but taint the kernel (permissive mode).
+CONFIG_MODULE_SIG_FORCE=y
+
+# Automatically sign every module during "make modules_install".
+# If disabled, you must sign modules manually with scripts/sign-file.
+CONFIG_MODULE_SIG_ALL=y
+
+# ──────────────────────────────────────────────
+# 3. Choose the signing key algorithm
+# ──────────────────────────────────────────────
+# RSA is the most widely used. Pick ONE of the following:
+CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
+# CONFIG_MODULE_SIG_KEY_TYPE_ECDSA    — NIST P-384 elliptic-curve (smaller, faster)
+# CONFIG_MODULE_SIG_KEY_TYPE_MLDSA_*  — ML-DSA 44/65/87 (post-quantum, experimental)
+
+# ──────────────────────────────────────────────
+# 4. Choose the hash algorithm used when signing
+# ──────────────────────────────────────────────
+# This only affects signing. The kernel can *verify* signatures made with
+# any supported hash, regardless of which one is selected here.
+# Pick ONE (upstream default is SHA-512):
+CONFIG_MODULE_SIG_SHA512=y
+# CONFIG_MODULE_SIG_SHA256 is not set
+# CONFIG_MODULE_SIG_SHA384 is not set
+# CONFIG_MODULE_SIG_SHA3_256 is not set
+# CONFIG_MODULE_SIG_SHA3_384 is not set
+# CONFIG_MODULE_SIG_SHA3_512 is not set
+
+# ──────────────────────────────────────────────
+# 5. Signing key location
+# ──────────────────────────────────────────────
+# Path to the PEM file containing the private key and certificate.
+# If this file does not exist, the build system auto-generates one (see Step 1).
+CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"
+# For HSM-backed signing, use a PKCS#11 URI instead of a file path:
+#   CONFIG_MODULE_SIG_KEY="pkcs11:token=MyHSM;object=kernel-modsign"
+
+# ──────────────────────────────────────────────
+# 6. Additional trusted certificates
+# ──────────────────────────────────────────────
+# Extra certificate files to embed in the kernel image.
+# Leave empty if only the auto-generated or primary key is used.
+CONFIG_SYSTEM_TRUSTED_KEYS=""
+
+# ──────────────────────────────────────────────
+# 7. Secondary trusted keyring
+# ──────────────────────────────────────────────
+# Creates the .secondary_trusted_keys keyring (see Trusted Keyrings above).
+# Most distributions enable this.
+CONFIG_SECONDARY_TRUSTED_KEYRING=y
+```
 
 ### Checking your system's configuration
 
